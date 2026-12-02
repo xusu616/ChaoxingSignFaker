@@ -56,6 +56,7 @@ import androidx.compose.ui.zIndex
 import com.github.ihsg.patternlocker.DefaultLockerNormalCellView
 import com.github.ihsg.patternlocker.OnPatternChangeListener
 import com.github.ihsg.patternlocker.PatternLockerView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -85,6 +86,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignResult
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignStatus
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.SignDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingGestureSigner
+import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSignCodeHookBridge
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSignHandler
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
@@ -270,6 +272,31 @@ fun GestureSignScreen(
                     val signStatus = remember { mutableListOf(ChaoxingSignStatus(hapticFeedback)) }
                     val userSelections = remember { mutableStateListOf(isSignForOther.not()) }
                     val isSigning = remember { mutableStateOf(false) }
+                    var isGestureInputStarted by remember { mutableStateOf(false) }
+                    LaunchedEffect(signer) {
+                        if (!ChaoxingSignCodeHookBridge.isEnabled("gesture")) return@LaunchedEffect
+                        if (destination.isCloneSession) {
+                            ChaoxingSignCodeHookBridge.report("gesture", "UNSUPPORTED")
+                            return@LaunchedEffect
+                        }
+                        ChaoxingSignCodeHookBridge.report("gesture", "FOUND")
+                        runCatching {
+                            val code = signer.fetchValidatedSignCode()
+                            if (isGestureInputStarted || isSigning.value || isCheckingStatus ||
+                                !ChaoxingSignCodeHookBridge.isEnabled("gesture")) {
+                                ChaoxingSignCodeHookBridge.report("gesture", "CANCELLED")
+                                return@runCatching
+                            }
+                            text = code
+                            isCheckingStatus = true
+                            ChaoxingSignCodeHookBridge.report("gesture", "VERIFIED")
+                            snackbarHost.displaySnackbar("校验通过，请点击签到", coroutineScope)
+                        }.onFailure { error ->
+                            if (error is CancellationException) throw error
+                            ChaoxingSignCodeHookBridge.report("gesture", "FAILED")
+                            snackbarHost.displaySnackbar("自动取码或校验失败，请手动输入", coroutineScope)
+                        }
+                    }
                     AnimatedVisibility(
                         isCheckingStatus.not(),
                         enter =
@@ -411,6 +438,7 @@ fun GestureSignScreen(
                                             }
 
                                             override fun onStart(view: PatternLockerView) {
+                                                isGestureInputStarted = true
                                                 view.updateStatus(false)
                                             }
                                         })

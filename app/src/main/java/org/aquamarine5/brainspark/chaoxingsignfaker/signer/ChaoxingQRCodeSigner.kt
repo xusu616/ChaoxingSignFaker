@@ -7,7 +7,6 @@
 package org.aquamarine5.brainspark.chaoxingsignfaker.signer
 
 import android.content.Context
-import android.util.Log
 import com.alibaba.fastjson2.JSONObject
 import com.google.mlkit.vision.barcode.common.Barcode
 import kotlinx.coroutines.Dispatchers
@@ -41,13 +40,18 @@ class ChaoxingQRCodeSigner(
             val rawValue = qrcode.rawValue ?: qrcode.url?.url
             ?: throw QRCodeParseException(qrcode.rawValue ?: "null")
             if (rawValue.startsWith("SIGNIN:")) {
-                val content = rawValue.removePrefix("SIGNIN:").substringBefore("-")
-                val enc = content.substringAfter("&enc=", "").substringBefore("&")
-                if (enc.isBlank()) throw QRCodeParseException(rawValue)
-                val signDetail = content.substringBefore("&enc=")
+                val entries = rawValue.removePrefix("SIGNIN:").substringBefore("-").split("&")
+                    .map { parameter ->
+                        parameter.substringBefore("=", "").trim().lowercase() to
+                            parameter.substringAfter("=", "").trim()
+                    }
+                    .filter { (name, _) -> name in setOf("aid", "id", "c", "code", "enc") }
+                if (entries.map { it.first }.distinct().size != entries.size) throw QRCodeParseException(rawValue)
+                val parameters = entries.toMap()
+                val enc = parameters["enc"]?.takeIf { it.isNotBlank() } ?: throw QRCodeParseException(rawValue)
                 return ChaoxingQRCodeParseResult(
-                    signDetail.substringBefore("&").substringAfter("=", "").toLongOrNull(),
-                    signDetail.substringAfterLast("=", "").takeIf { it.isNotBlank() },
+                    parameters["aid"]?.toLongOrNull() ?: parameters["id"]?.toLongOrNull(),
+                    (parameters["code"] ?: parameters["c"])?.takeIf { it.isNotBlank() },
                     enc
                 )
             }
@@ -85,7 +89,6 @@ class ChaoxingQRCodeSigner(
                 ).execute().use {
                     it.checkResponseThrowException()
                     val body = it.body.string()
-                    Log.d("ChaoxingQRCodeSigner", "signDetail: $body")
                     val result = JSONObject.parseObject(body)
                     result.getIntValue("isOver") == 1 || result.getString("signCode") != code
                 }
@@ -146,7 +149,7 @@ class ChaoxingQRCodeSigner(
                             isCourseIdParameterAdded = true
                         )
                         .build()
-                ).build()
+                ).header("Referer", getPreSignUrl().toString()).postSignForm().build()
             ).execute().use {
                 it.checkResponseThrowException()
                 return@use it.checkSignResult(position)

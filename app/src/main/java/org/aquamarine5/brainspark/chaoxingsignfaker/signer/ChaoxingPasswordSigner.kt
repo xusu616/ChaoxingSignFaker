@@ -11,11 +11,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import java.util.Locale
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingActivityHelper.NO_SIGN_OFF_EVENT
 import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequester
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignOutEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.PasswordSignDestination
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkPredictable
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
 
 class ChaoxingPasswordSigner(
@@ -64,6 +66,12 @@ class ChaoxingPasswordSigner(
         }
     }
 
+    suspend fun fetchValidatedSignCode(numberCount: Int): String {
+        val code = ChaoxingSignCodeDiscovery.fetch(client, activeId, isGesture = false, numberCount = numberCount)
+        checkPredictable(checkSignCode(code)) { "签到码校验未通过，请手动输入" }
+        return code
+    }
+
     suspend fun sign(
         signCode: String,
         position: ChaoxingLocationSignEntity? = null,
@@ -78,11 +86,11 @@ class ChaoxingPasswordSigner(
                     .addQueryParameter("clientip", "")
                     .addQueryParameter(
                         "latitude",
-                        if (position != null) "%.6f".format(position.randomizedLatitude) else "-1"
+                        if (position != null) "%.6f".format(Locale.US, position.randomizedLatitude) else "-1"
                     )
                     .addQueryParameter(
                         "longitude",
-                        if (position != null) "%.6f".format(position.randomizedLongitude) else "-1"
+                        if (position != null) "%.6f".format(Locale.US, position.randomizedLongitude) else "-1"
                     )
                     .addQueryParameter("appType", "15")
                     .addQueryParameter("fid", client.configuredFid.toString())
@@ -94,7 +102,7 @@ class ChaoxingPasswordSigner(
                     .addEnc2Parameter(signEnc2)
                     .addValidateQueryParameter(captchaValidate)
                     .build()
-            ).build()
+            ).header("Referer", getPreSignUrl().toString()).postSignForm().build()
         ).execute().use {
             it.checkResponseThrowException()
             return@use it.checkSignResult(position)

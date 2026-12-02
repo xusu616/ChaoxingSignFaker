@@ -15,6 +15,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.api.ChaoxingHttpRequester
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingLocationSignEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignOutEntity
 import org.aquamarine5.brainspark.chaoxingsignfaker.screen.GestureSignDestination
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkPredictable
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.checkResponseThrowException
 import java.util.Locale
 
@@ -61,6 +62,12 @@ class ChaoxingGestureSigner(
             it.checkResponseThrowException()
             return@withContext JSONObject.parseObject(it.body.string()).getInteger("result") == 1
         }
+    }
+
+    suspend fun fetchValidatedSignCode(): String {
+        val code = ChaoxingSignCodeDiscovery.fetch(client, activeId, isGesture = true)
+        checkPredictable(checkSignGesture(code)) { "手势校验未通过，请手动输入" }
+        return code
     }
 
     suspend fun sign(

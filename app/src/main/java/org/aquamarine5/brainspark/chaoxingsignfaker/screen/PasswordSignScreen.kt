@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -87,9 +88,11 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignResult
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.ChaoxingSignStatus
 import org.aquamarine5.brainspark.chaoxingsignfaker.entity.SignDestination
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingPasswordSigner
+import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSignCodeHookBridge
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSignHandler
 import org.aquamarine5.brainspark.chaoxingsignfaker.signer.ChaoxingSigner
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.LocalSnackbarHostState
+import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.displaySnackbar
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.chaoxingDataStore
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.saveSelectedLocation
 import org.aquamarine5.brainspark.chaoxingsignfaker.utilities.snackbarReport
@@ -265,6 +268,32 @@ fun PasswordSignScreen(
                 } else if (c == ChaoxingSignActivityStatus.READY_TO_SIGN) {
                     val isSigning = remember { mutableStateOf(false) }
                     var text by remember { mutableStateOf("") }
+                    var isCodeInputStarted by remember { mutableStateOf(false) }
+                    LaunchedEffect(signer, numberCount) {
+                        if (numberCount == -1) return@LaunchedEffect
+                        if (!ChaoxingSignCodeHookBridge.isEnabled("code")) return@LaunchedEffect
+                        if (destination.isCloneSession) {
+                            ChaoxingSignCodeHookBridge.report("code", "UNSUPPORTED")
+                            return@LaunchedEffect
+                        }
+                        ChaoxingSignCodeHookBridge.report("code", "FOUND")
+                        runCatching {
+                            val code = signer.fetchValidatedSignCode(numberCount)
+                            if (isCodeInputStarted || isSigning.value || isCheckingSuccess == true ||
+                                !ChaoxingSignCodeHookBridge.isEnabled("code")) {
+                                ChaoxingSignCodeHookBridge.report("code", "CANCELLED")
+                                return@runCatching
+                            }
+                            text = code
+                            isCheckingSuccess = true
+                            ChaoxingSignCodeHookBridge.report("code", "VERIFIED")
+                            snackbarHost.displaySnackbar("校验通过，请点击签到", coroutineScope)
+                        }.onFailure { error ->
+                            if (error is CancellationException) throw error
+                            ChaoxingSignCodeHookBridge.report("code", "FAILED")
+                            snackbarHost.displaySnackbar("自动取码或校验失败，请手动输入", coroutineScope)
+                        }
+                    }
                     var locationData by remember { mutableStateOf<ChaoxingLocationSignEntity?>(null) }
                     LaunchedEffect(Unit) {
                         context.chaoxingDataStore.data.first().let { data ->
@@ -464,6 +493,7 @@ fun PasswordSignScreen(
                                                 value = text,
                                                 singleLine = true,
                                                 onValueChange = { newText ->
+                                                    isCodeInputStarted = true
                                                     if (newText.length <= numberCount && newText.all { it.isDigit() }) {
                                                         text = newText
                                                         if (newText.length == numberCount) {
