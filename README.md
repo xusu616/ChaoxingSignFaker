@@ -4,6 +4,18 @@
 
 基于 [aquamarine5/ChaoxingSignFaker](https://github.com/aquamarine5/ChaoxingSignFaker) 修改，原作者为 aquamarine5 / Brainspark。保留原作者版权说明，继续使用 [GNU AGPL v3](LICENSE)
 
+## 1.20.21 签到协议兼容更新
+
+更新日期：2026-12-02。先同步修改版远端 `e101174532764af6e65f39e1372a1c602913354f`，再对照原版 `46fff9ef76c7263b415f70ce301fe67cf13aa91d` 移植签到网络实现。
+
+- 四条客户端会话创建路径统一使用 `ChaoxingHttpCookieJar`，为每个账号保留独立会话，合并登录和网页 Cookie；同名值采用最后响应，空响应保留已有网页状态，重新登录时清除旧网页状态。
+- 签到请求使用原版的 `data-xxt.aichaoxing.com` 路由及 `Host` 头；网络 I/O 失败且调用未取消、或路由返回 HTTP 404 时，回退原签到主机。
+- 手势签到提交使用表单 POST、原预签到页 Referer 和 `X-Requested-With`；沿用原活动参数、验证码后续流程和真实结果解析。坐标使用固定的小数点格式。
+- Release 构建通过，Release Lint 为 0 错误、34 条警告；按项目规范没有运行占位测试。APK 使用原修改版发布证书，版本为 1.20.21，versionCode 为 120030049。
+
+这是客户端协议兼容实验，尚未验证新活动的实际提交结果，不能据此认定环境异常已消除。ChaoxingHook 6.0.0-api102.3 的修改版手势映射限定已核对的旧 1.20.19 APK；新 APK 指纹变化后会保留手动输入，自动取码需要后续模块适配，批量 DEX 查找独立执行。
+
+
 ## 修改内容
 
 - 独立包名 `io.github.rd227.chaoxingsignfaker`，可与原版共存；Provider、权限、外部调用动作和分享深链接均使用独立标识。
