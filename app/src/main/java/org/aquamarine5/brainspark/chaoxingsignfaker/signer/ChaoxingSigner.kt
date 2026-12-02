@@ -81,6 +81,20 @@ abstract class ChaoxingSigner(
 
     private var storageSignInfo: JSONObject? = baseSignInfo
 
+    protected fun Request.Builder.postSignForm(): Request.Builder {
+        val url = build().url
+        val formBuilder = FormBody.Builder()
+        for (name in url.queryParameterNames) {
+            for (value in url.queryParameterValues(name)) {
+                formBuilder.add(name, value.orEmpty())
+            }
+        }
+        return url(url.newBuilder().query(null).build())
+            .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .post(formBuilder.build())
+    }
+
     protected fun getPreSignUrl(): HttpUrl = URL_PERSIGN.newBuilder()
         .addQueryParameter("courseId", courseId.toString())
         .addQueryParameter("classId", classId.toString())

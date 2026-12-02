@@ -14,7 +14,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import okhttp3.Call
 import okhttp3.Cookie
-import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -40,7 +39,12 @@ open class ChaoxingHttpRequester internal constructor(
 
     var storageCloudToken: String? = null
 
-    fun newCall(request: Request): Call = okHttpClient.newCall(request)
+    private val routedHttpClient: OkHttpClient by lazy {
+        if (ChaoxingSignRoute in okHttpClient.interceptors) okHttpClient
+        else okHttpClient.newBuilder().addInterceptor(ChaoxingSignRoute).build()
+    }
+
+    fun newCall(request: Request): Call = routedHttpClient.newCall(request)
 
     suspend fun reLogin(context: Context): Boolean {
         val dataStore = context.chaoxingDataStore.data.first()
@@ -213,30 +217,7 @@ open class ChaoxingHttpRequester internal constructor(
             context: Context,
         ): ChaoxingHttpRequester {
             val baseClient = ChaoxingHttpClient.instance?.okHttpClient ?: OkHttpClient()
-            val okHttpClient = baseClient.newBuilder().cookieJar(object : CookieJar {
-                private val cookieStore: MutableMap<String, List<Cookie>> = mutableMapOf()
-                private var chaoxingCookieSession: List<Cookie> = listOf()
-                override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                    if (url.host.endsWith("chaoxing.com") && url.encodedPath == "/fanyalogin") {
-                        chaoxingCookieSession = cookies.toMutableList()
-                    } else if (url.encodedPath == "/apis/login/userLogin4Uname.do") {
-                        val cookiesMap = cookies.associateBy { cookie -> cookie.name }
-                        val keepCookies = chaoxingCookieSession.filter {
-                            !cookiesMap.containsKey(it.name)
-                        }
-                        chaoxingCookieSession = keepCookies + cookiesMap.values
-                    } else {
-                        cookieStore[url.host] = cookies
-                    }
-                }
-
-                override fun loadForRequest(url: HttpUrl): List<Cookie> =
-                    if (url.host.endsWith("chaoxing.com")) {
-                        chaoxingCookieSession
-                    } else {
-                        cookieStore[url.host] ?: listOf()
-                    }
-            }).addInterceptor { chain ->
+            val okHttpClient = baseClient.newBuilder().cookieJar(ChaoxingHttpCookieJar()).addInterceptor { chain ->
                 chain.proceed(
                     chain.request().run {
                         if (headers.none { it.first == "User-Agent" }) {
@@ -279,30 +260,7 @@ open class ChaoxingHttpRequester internal constructor(
             dataStore: ChaoxingSignFakerDataStore,
             context: Context,
         ): ChaoxingHttpRequester {
-            val okHttpClient = OkHttpClient.Builder().cookieJar(object : CookieJar {
-                private val cookieStore: MutableMap<String, List<Cookie>> = mutableMapOf()
-                private var chaoxingCookieSession: List<Cookie> = listOf()
-                override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                    if (url.host.endsWith("chaoxing.com") && url.encodedPath == "/fanyalogin") {
-                        chaoxingCookieSession = cookies.toMutableList()
-                    } else if (url.encodedPath == "/apis/login/userLogin4Uname.do") {
-                        val cookiesMap = cookies.associateBy { cookie -> cookie.name }
-                        val keepCookies = chaoxingCookieSession.filter {
-                            !cookiesMap.containsKey(it.name)
-                        }
-                        chaoxingCookieSession = keepCookies + cookiesMap.values
-                    } else {
-                        cookieStore[url.host] = cookies
-                    }
-                }
-
-                override fun loadForRequest(url: HttpUrl): List<Cookie> =
-                    if (url.host.endsWith("chaoxing.com")) {
-                        chaoxingCookieSession
-                    } else {
-                        cookieStore[url.host] ?: listOf()
-                    }
-            }).addInterceptor { chain ->
+            val okHttpClient = OkHttpClient.Builder().cookieJar(ChaoxingHttpCookieJar()).addInterceptor { chain ->
                 chain.proceed(
                     chain.request().run {
                         if (headers.none { it.first == "User-Agent" }) {
