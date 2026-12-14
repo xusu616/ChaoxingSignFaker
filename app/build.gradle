@@ -45,6 +45,12 @@ gradle.taskGraph.whenReady { graph ->
     }
 }
 
+def releaseSigningProperties = new Properties()
+def releaseSigningFile = rootProject.file('keystore.properties')
+if (releaseSigningFile.isFile()) {
+    releaseSigningFile.withInputStream { releaseSigningProperties.load(it) }
+}
+
 android {
     namespace = "org.aquamarine5.brainspark.chaoxingsignfaker"
     compileSdk = 37
@@ -65,22 +71,18 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    def fallbackKeystore = [
-            file("new.jks"),
-            file("../termux-background/app/new.jks")
-    ].find { it.exists() }
     def releaseStorePath = providers.environmentVariable("RELEASE_KEYSTORE_PATH")
             .orElse(providers.gradleProperty("RELEASE_KEYSTORE_PATH"))
-            .getOrNull() ?: fallbackKeystore?.absolutePath
+            .getOrNull() ?: releaseSigningProperties.getProperty("RELEASE_KEYSTORE_PATH")
     def releaseStorePassword = providers.environmentVariable("RELEASE_KEYSTORE_PASSWORD")
             .orElse(providers.gradleProperty("RELEASE_KEYSTORE_PASSWORD"))
-            .getOrNull() ?: (fallbackKeystore != null ? "007401" : null)
+            .getOrNull() ?: releaseSigningProperties.getProperty("RELEASE_KEYSTORE_PASSWORD")
     def releaseKeyAlias = providers.environmentVariable("RELEASE_KEY_ALIAS")
             .orElse(providers.gradleProperty("RELEASE_KEY_ALIAS"))
-            .getOrNull() ?: (fallbackKeystore != null ? "key0" : null)
+            .getOrNull() ?: releaseSigningProperties.getProperty("RELEASE_KEY_ALIAS")
     def releaseKeyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD")
             .orElse(providers.gradleProperty("RELEASE_KEY_PASSWORD"))
-            .getOrNull() ?: (fallbackKeystore != null ? "007400" : null)
+            .getOrNull() ?: releaseSigningProperties.getProperty("RELEASE_KEY_PASSWORD")
     def isSigningConfigured = releaseStorePath && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
 
     if (isSigningConfigured) {
