@@ -39,6 +39,10 @@ class ChaoxingQRCodeSigner(
         fun parseQRCode(qrcode: Barcode): ChaoxingQRCodeParseResult {
             val rawValue = qrcode.rawValue ?: qrcode.url?.url
             ?: throw QRCodeParseException(qrcode.rawValue ?: "null")
+            return parseQRCode(rawValue)
+        }
+
+        fun parseQRCode(rawValue: String): ChaoxingQRCodeParseResult {
             if (rawValue.startsWith("SIGNIN:")) {
                 val entries = rawValue.removePrefix("SIGNIN:").substringBefore("-").split("&")
                     .map { parameter ->

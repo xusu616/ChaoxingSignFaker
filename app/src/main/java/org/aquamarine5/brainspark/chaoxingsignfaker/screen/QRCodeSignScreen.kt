@@ -39,6 +39,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RichTooltip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
@@ -94,6 +95,7 @@ import org.aquamarine5.brainspark.chaoxingsignfaker.components.CenterCircularPro
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.FaceRecognitionComponent
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.FaceRecognitionNewFeatureTips
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.GetLocationComponent
+import org.aquamarine5.brainspark.chaoxingsignfaker.components.ManualQrEncDialog
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.NetworkExceptionComponent
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.NewFeatureTipsCard
 import org.aquamarine5.brainspark.chaoxingsignfaker.components.NotReadyToSignNoticeComponent
@@ -292,6 +294,7 @@ fun QRCodeSignScreen(
                 } else if (c == ChaoxingSignActivityStatus.READY_TO_SIGN) {
                     var isSelfForSign by remember { mutableStateOf(false) }
                     var isQRCodeScanning by remember { mutableStateOf(false) }
+                    var isManualQrInputVisible by remember { mutableStateOf(false) }
                     val isQRCodeScanPause = remember { mutableStateOf(false) }
                     val isQRCodeParsing = remember { mutableStateOf(false) }
                     var isQRCodeIllegal by remember { mutableStateOf(false) }
@@ -547,6 +550,34 @@ fun QRCodeSignScreen(
                         )
                     }
 
+                    val isManualFaceReady = !isFaceRequired ||
+                        ChaoxingHttpClient.instance!!.phoneNumber in faceRecognitionData.faceImageObjectIds ||
+                        ChaoxingHttpClient.instance!!.phoneNumber in faceRecognitionData.capturedBitmaps
+                    val isManualPositionReady = !isMapRequired || locationData != null
+                    val isManualQrInputEnabled = !destination.isCloneSession && !isCurrentAlreadySigned &&
+                        signStatus[0].isSuccess.value != true && !isSigning.value && !isQrContinuousActive &&
+                        !isQRCodeScanning && isManualFaceReady && isManualPositionReady
+                    if (isManualQrInputVisible) {
+                        ManualQrEncDialog(
+                            activeId = destination.activeId,
+                            accountName = signer.client.name,
+                            isSubmissionEnabled = isManualQrInputEnabled,
+                            onDismiss = { isManualQrInputVisible = false },
+                            onSubmit = { parseResult ->
+                                isManualQrInputVisible = false
+                                isSigning.value = true
+                                signHandler.startSigning(
+                                    parseResult,
+                                    true,
+                                    List(signUserList.size) { null },
+                                    hapticFeedback,
+                                    coroutineScope,
+                                    snackbarHost
+                                )
+                            }
+                        )
+                    }
+
                     fun reportQRCodeExpiredTips() {
                         isQRCodeIllegal = true
                         qrcodeIllegalText = "二维码已过期"
@@ -682,6 +713,16 @@ fun QRCodeSignScreen(
                                 userSelections = userSelections,
                                 faceRecognitionData = faceRecognitionData.takeIf { isFaceRequired },
                                 prefixTipsContent = {
+                                    OutlinedButton(
+                                        onClick = { isManualQrInputVisible = true },
+                                        enabled = isManualQrInputEnabled,
+                                        modifier = Modifier.fillMaxWidth().padding(2.dp, 6.dp)
+                                    ) { Text("实验：输入 enc，仅提交本人") }
+                                    if (!isManualFaceReady) {
+                                        Text("请先在本页完成人脸准备，再输入 enc", fontSize = 12.sp)
+                                    } else if (!isManualPositionReady) {
+                                        Text("请先设置本活动要求的位置，再输入 enc", fontSize = 12.sp)
+                                    }
                                     if (signoffData != null)
                                         SignOutRedirectTips(
                                             signoffData!!
